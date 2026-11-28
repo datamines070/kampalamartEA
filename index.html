@@ -7493,7 +7493,7 @@ body.km-not-home #km-search-icon{display:inline-flex !important; align-items:cen
   }
   // ---------- BROADCAST BANNER: short box, logo + Kampala Mart ----------
   
-  // ---------- GOOGLE ADS: render real ad units ----------
+  // ---------- GOOGLE ADS: load AdSense Auto ads ----------
   function removeAds(){
     try{ qa(".km-v95-ad").forEach(function(el){ el.remove(); }); qa('script[data-km-adsense]').forEach(function(el){ el.remove(); }); }catch(e){}
   }
@@ -7508,28 +7508,8 @@ body.km-not-home #km-search-icon{display:inline-flex !important; align-items:cen
         sc.src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client="+encodeURIComponent(client);
         sc.crossOrigin="anonymous"; document.head.appendChild(sc);
       }
-      function ensureSlot(key, anchorFn){
-        var el=q("#km-v95-ad-"+key);
-        if(!el){
-          el=document.createElement("div"); el.id="km-v95-ad-"+key; el.className="km-v95-ad";
-          el.style.cssText="margin:12px auto;max-width:728px;text-align:center;min-height:90px;";
-          anchorFn(el);
-        }
-        if(!el.querySelector("ins.adsbygoogle")){
-          var ins=document.createElement("ins"); ins.className="adsbygoogle";
-          ins.style.cssText="display:block"; ins.setAttribute("data-ad-client", client);
-          ins.setAttribute("data-ad-slot","auto"); ins.setAttribute("data-ad-format","auto"); ins.setAttribute("data-full-width-responsive","true");
-          el.appendChild(ins);
-        }
-        try{ (window.adsbygoogle=window.adsbygoogle||[]).push({}); }catch(e){}
-      }
-      ensureSlot("top", function(el){
-        var a=q(".jiji-search")||q("header")||document.body.firstChild;
-        if(a && a.parentNode) a.parentNode.insertBefore(el, a.nextSibling); else document.body.prepend(el);
-      });
-      ensureSlot("bottom", function(el){
-        var f=q("footer"); if(f && f.parentNode) f.parentNode.insertBefore(el, f); else document.body.appendChild(el);
-      });
+      // Auto ads selects placements itself. Do not create a fake ad-unit slot:
+      // manually placed ad units require a real slot ID issued by AdSense.
     }catch(e){}
   }
   // ---------- VOICE NOTES ----------

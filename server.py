@@ -36,7 +36,7 @@ def _db_media_put(name,mime,blob,owner_id):
         conn.execute("INSERT INTO km_media (name,mime,blob,owner_id) VALUES (%s,%s,%s,%s)",(name,mime,blob,str(owner_id or "")))
 def _normalize(d):
     if not isinstance(d,dict): d={}
-    for k,v in [("products",[]),("settings",{}),("ads",{}),("banners",[]),("categories",[]),("locations",[]),("chats",[]),("users",[]),("payments",[]),("broadcasts",[]),("reviews",[]),("pendingPayments",[]),("boostRequests",[]),("supportMessages",[]),("authSessions",[])]: d.setdefault(k,v)
+    for k,v in [("products",[]),("settings",{}),("ads",{}),("banners",[]),("categories",[]),("locations",[]),("chats",[]),("users",[]),("payments",[]),("broadcasts",[]),("reviews",[]),("pendingPayments",[]),("boostRequests",[]),("supportMessages",[]),("authSessions",[]),("notificationReads",{})]: d.setdefault(k,v)
     return d
 
 from datetime import datetime, timezone
@@ -67,6 +67,10 @@ def _market_settings(data, country):
     out=copy.deepcopy((data.get("settings") or {}) if code=="UG" else {})
     out.update(copy.deepcopy((data.get("countrySettings") or {}).get(code) or {}))
     out.setdefault("countryCode",code); out["currency"]=COUNTRIES[code]["currency"]
+    if code!="UG":
+        # Mobile money is Uganda-only; never inherit Uganda bank/payment details.
+        out["networks"]={"bank":True}
+        out.setdefault("bankSettings",{"bankName":"","accountName":"","accountNumber":"","branch":""})
     fee_currency="UGX" if code=="UG" else "USD"
     if not out.get("feeCurrency"):
         out["feeCurrency"]=fee_currency
@@ -449,6 +453,7 @@ def _get_shop(actor=None, country="UG"):
             users = d.get("users")
             if isinstance(users, list): d = dict(d); d["users"] = [_safe_user(u) if isinstance(u,dict) else u for u in users]
             if "authSessions" in d: d = dict(d); d.pop("authSessions",None)
+            if "notificationReads" in d: d = dict(d); d.pop("notificationReads",None)
         except Exception:
             pass
         # Tell every browser which ids are deleted so stale copies never come back
@@ -460,13 +465,17 @@ def _get_shop(actor=None, country="UG"):
         # A public product catalogue is public; account, payment, chat, and draft
         # records are scoped to the signed-in account (or the verified owner).
         uid=str((actor or {}).get("id") or ""); is_owner=(actor or {}).get("role")=="owner"
+        d.pop("notificationReads",None)
         if not is_owner:
             d=dict(d)
             d["products"]=[p for p in (d.get("products") or []) if p.get("status")=="live" or (uid and str(p.get("sellerId") or "")==uid)]
             d["chats"]=[c for c in (d.get("chats") or []) if uid and uid in (str(c.get("buyerId") or ""),str(c.get("sellerId") or ""))]
             d["boostRequests"]=[x for x in (d.get("boostRequests") or []) if str(x.get("sellerId") or "")==uid]
             d["supportMessages"]=[x for x in (d.get("supportMessages") or []) if str(x.get("userId") or "")==uid]
-            d["notifications"]=[n for n in (d.get("notifications") or []) if uid and (str(n.get("userId") or "")==uid or n.get("forOwner") and actor and actor.get("role")=="owner")]
+            read_ids=set(str(x) for x in ((stored.get("notificationReads") or {}).get(uid) or []))
+            d["notifications"]=[copy.deepcopy(n) for n in (d.get("notifications") or []) if uid and (str(n.get("userId") or "")==uid or str(n.get("kind") or "").lower()=="broadcast")]
+            for n in d["notifications"]:
+                if str(n.get("kind") or "").lower()=="broadcast": n["read"]=str(n.get("id") or "") in read_ids
             for field in ("payments","pendingPayments","submissions","support"):
                 d[field]=[x for x in (d.get(field) or []) if uid and uid in (str(x.get("userId") or ""),str(x.get("sellerId") or ""),str(x.get("buyerId") or ""))]
             saved=d.get("saved") or {}; d["saved"]={uid:saved.get(uid,[])} if uid and uid in saved else {}
@@ -931,12 +940,17 @@ class H(SimpleHTTPRequestHandler):
                 d = load()
                 if body.get("type") == "notifications":
                     ids = {str(x) for x in (body.get("ids") or [])}
-                    if body.get("mode") == "delete" or ids:
+                    if body.get("mode") == "delete":
                         d["notifications"] = [x for x in (d.get("notifications") or []) if not (str(x.get("id")) in ids and (str(x.get("userId") or "") == uid or (actor.get("role")=="owner" and x.get("forOwner"))))]
                     else:
+                        read_map=d.setdefault("notificationReads",{}); user_reads=set(str(x) for x in (read_map.get(uid) or []))
                         for x in (d.get("notifications") or []):
-                            if (str(x.get("userId") or "") == uid or (actor.get("role")=="owner" and x.get("forOwner"))) and _country_code(x.get("countryCode") or "UG")==code:
-                                x["read"] = True
+                            owns=(str(x.get("userId") or "")==uid or (actor.get("role")=="owner" and (x.get("forOwner") or str(x.get("userId") or "")=="owner")))
+                            broadcast=str(x.get("kind") or "").lower()=="broadcast"
+                            if (owns or (broadcast and actor.get("role")!="owner")) and _country_code(x.get("countryCode") or "UG")==code and (not ids or str(x.get("id")) in ids):
+                                if broadcast and actor.get("role")!="owner": user_reads.add(str(x.get("id") or ""))
+                                else: x["read"] = True
+                        read_map[uid]=sorted(user_reads)
                 elif body.get("type") == "chats":
                     read_chat_ids=set()
                     for c in (d.get("chats") or []):
@@ -1087,7 +1101,8 @@ class H(SimpleHTTPRequestHandler):
                     try: _dedupe_notifs(d)
                     except Exception: pass
                     _enrich(d); save(d)
-            return self._send(200, {"ok": True, "approved": changed})
+            if not changed: return self._send(404,{"ok":False,"approved":False,"error":"This product was not found in the selected country shop. Switch to the country where the seller uploaded it, then approve it there."})
+            return self._send(200, {"ok": True, "approved": True})
         if u == "/api/reject":
             if not _auth_user(self, owner=True): return
             try:
@@ -1187,7 +1202,7 @@ class H(SimpleHTTPRequestHandler):
                 d["broadcasts"] = (d.get("broadcasts") or []) + [{"id": "bc-" + str(now), "text": msg, "at": _now_iso(), "countryCode":market}]
                 d["broadcasts"] = d["broadcasts"][-20:]
                 notifs = d.setdefault("notifications", [])
-                notifs.insert(0, {"id": "n-bc-" + str(now), "countryCode":market, "title": title, "message": msg, "time": "Just now", "read": False, "kind": "broadcast"})
+                notifs.insert(0, {"id": "n-bc-" + str(now), "userId":"owner", "forOwner":True, "countryCode":market, "title": title, "message": msg, "time": "Just now", "read": False, "kind": "broadcast"})
                 try: _dedupe_notifs(d)
                 except Exception: pass
                 save(d)

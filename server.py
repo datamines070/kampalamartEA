@@ -36,7 +36,28 @@ def _db_media_put(name,mime,blob,owner_id):
         conn.execute("INSERT INTO km_media (name,mime,blob,owner_id) VALUES (%s,%s,%s,%s)",(name,mime,blob,str(owner_id or "")))
 def _normalize(d):
     if not isinstance(d,dict): d={}
-    for k,v in [("products",[]),("settings",{}),("ads",{}),("banners",[]),("categories",[]),("locations",[]),("chats",[]),("users",[]),("payments",[]),("broadcasts",[]),("reviews",[]),("pendingPayments",[]),("boostRequests",[]),("supportMessages",[]),("authSessions",[]),("notificationReads",{})]: d.setdefault(k,v)
+    for k,v in [("products",[]),("settings",{}),("ads",{}),("banners",[]),("categories",[]),("locations",[]),("chats",[]),("users",[]),("payments",[]),("broadcasts",[]),("reviews",[]),("pendingPayments",[]),("boostRequests",[]),("supportMessages",[]),("authSessions",[]),("notificationReads",{}),("notificationDeletes",{})]: d.setdefault(k,v)
+    # Keep support form submissions and chat style support requests in one canonical queue.
+    if isinstance(d.get("support"), list):
+        seen={str(x.get("id")) for x in (d.get("supportMessages") or []) if isinstance(x,dict)}
+        d["supportMessages"].extend(x for x in d["support"] if isinstance(x,dict) and str(x.get("id")) not in seen)
+    if isinstance(d.get("boosts"), list):
+        seen={str(x.get("id")) for x in (d.get("boostRequests") or []) if isinstance(x,dict)}
+        d["boostRequests"].extend(x for x in d["boosts"] if isinstance(x,dict) and str(x.get("id")) not in seen)
+    # Older builds created Support as a normal chat. Migrate it into the support queue.
+    keep_chats=[]
+    existing={str(x.get("id")) for x in (d.get("supportMessages") or []) if isinstance(x,dict)}
+    for chat in (d.get("chats") or []):
+        if not isinstance(chat,dict) or str(chat.get("productId") or "")!="support":
+            keep_chats.append(chat); continue
+        sid="support-chat-"+str(chat.get("id") or "")
+        if sid not in existing:
+            msgs=chat.get("messages") or []
+            first=next((m for m in msgs if str(m.get("fromId") or "")!= "owner"),{})
+            replies=[m for m in msgs if str(m.get("fromId") or "")=="owner"]
+            d["supportMessages"].append({"id":sid,"userId":str(chat.get("buyerId") or ""),"countryCode":_country_code(chat.get("countryCode") or "UG"),"name":chat.get("buyerName") or "Marketplace user","phone":"","topic":"Support chat","message":str(first.get("text") or "Support request"),"reply":str(replies[-1].get("text") or "") if replies else "","status":"Resolved" if replies else "Open","date":chat.get("updatedAt") or _now_iso()})
+            existing.add(sid)
+    d["chats"]=keep_chats
     return d
 
 from datetime import datetime, timezone
@@ -420,17 +441,23 @@ def _get_shop(actor=None, country="UG"):
             settings["feeTiers"] = [{"max":mx,"fee":fee} for mx,fee in _country_default_fees(code)]
         # Each country is an independent marketplace partition; legacy records without
         # a country belong to Uganda. Never mix private conversations across markets.
-        def in_market(item): return _country_code(item.get("countryCode") or "UG") == code
+        def in_market(item):
+            # Legacy bare banner URLs belong to Uganda; country-specific URLs are stored separately.
+            return isinstance(item,dict) and _country_code(item.get("countryCode") or "UG") == code
         d["products"] = [p for p in (d.get("products") or []) if in_market(p)]
         d["chats"] = [c for c in (d.get("chats") or []) if in_market(c)]
         d["reviews"] = [x for x in (d.get("reviews") or []) if in_market(x)]
         d["boostRequests"] = [x for x in (d.get("boostRequests") or []) if in_market(x)]
         d["supportMessages"] = [x for x in (d.get("supportMessages") or []) if in_market(x)]
+        d["support"] = [x for x in (d.get("support") or []) if in_market(x)]
+        for field in ("submissions","payments","pendingPayments","boosts"):
+            d[field] = [x for x in (d.get(field) or []) if in_market(x)]
         d["banners"] = [x for x in (d.get("banners") or []) if in_market(x)]
+        d["banners"] += copy.deepcopy((stored.get("countryBanners") or {}).get(code) or [])
         d["broadcasts"] = [x for x in (d.get("broadcasts") or []) if in_market(x)]
         d["users"] = [u for u in (d.get("users") or []) if _country_code(u.get("countryCode") or "UG") == code]
         d["notifications"] = [x for x in (d.get("notifications") or []) if _country_code(x.get("countryCode") or "UG") == code]
-        d.pop("countrySettings", None); d.pop("countryLists", None); d.pop("countryAds", None)
+        d.pop("countrySettings", None); d.pop("countryLists", None); d.pop("countryAds", None); d.pop("countryBanners", None)
         # Provider secrets NEVER leave the server. Keep them in the stored settings
         # so the payment and notification endpoints can still use them.
         try:
@@ -454,6 +481,7 @@ def _get_shop(actor=None, country="UG"):
             if isinstance(users, list): d = dict(d); d["users"] = [_safe_user(u) if isinstance(u,dict) else u for u in users]
             if "authSessions" in d: d = dict(d); d.pop("authSessions",None)
             if "notificationReads" in d: d = dict(d); d.pop("notificationReads",None)
+            if "notificationDeletes" in d: d = dict(d); d.pop("notificationDeletes",None)
         except Exception:
             pass
         # Tell every browser which ids are deleted so stale copies never come back
@@ -465,7 +493,7 @@ def _get_shop(actor=None, country="UG"):
         # A public product catalogue is public; account, payment, chat, and draft
         # records are scoped to the signed-in account (or the verified owner).
         uid=str((actor or {}).get("id") or ""); is_owner=(actor or {}).get("role")=="owner"
-        d.pop("notificationReads",None)
+        d.pop("notificationReads",None); d.pop("notificationDeletes",None)
         if not is_owner:
             d=dict(d)
             d["products"]=[p for p in (d.get("products") or []) if p.get("status")=="live" or (uid and str(p.get("sellerId") or "")==uid)]
@@ -473,7 +501,8 @@ def _get_shop(actor=None, country="UG"):
             d["boostRequests"]=[x for x in (d.get("boostRequests") or []) if str(x.get("sellerId") or "")==uid]
             d["supportMessages"]=[x for x in (d.get("supportMessages") or []) if str(x.get("userId") or "")==uid]
             read_ids=set(str(x) for x in ((stored.get("notificationReads") or {}).get(uid) or []))
-            d["notifications"]=[copy.deepcopy(n) for n in (d.get("notifications") or []) if uid and (str(n.get("userId") or "")==uid or str(n.get("kind") or "").lower()=="broadcast")]
+            deleted_ids=set(str(x) for x in ((stored.get("notificationDeletes") or {}).get(uid) or []))
+            d["notifications"]=[copy.deepcopy(n) for n in (d.get("notifications") or []) if uid and (str(n.get("userId") or "")==uid or str(n.get("kind") or "").lower()=="broadcast") and str(n.get("id") or "") not in deleted_ids]
             for n in d["notifications"]:
                 if str(n.get("kind") or "").lower()=="broadcast": n["read"]=str(n.get("id") or "") in read_ids
             for field in ("payments","pendingPayments","submissions","support"):
@@ -722,6 +751,10 @@ def _seller_write_scope(cur, data, actor, country="UG"):
             break
     # Users cannot create new conversations by bulk-snapshotting the whole shop.
     # The dedicated chat endpoint validates both participants and the live listing.
+    if isinstance(data.get("support"),list) and not isinstance(data.get("supportMessages"),list):
+        data["supportMessages"]=data["support"]
+    if isinstance(data.get("boosts"),list) and not isinstance(data.get("boostRequests"),list):
+        data["boostRequests"]=data["boosts"]
     for field in ("notifications","payments","submissions","reviews","support","supportMessages","saved","boosts","boostRequests"):
         if isinstance(data.get(field),list):
             prior_by_id={str(x.get("id")):x for x in (cur.get(field) or []) if isinstance(x,dict)}
@@ -748,6 +781,7 @@ def _seller_write_scope(cur, data, actor, country="UG"):
                         item["status"]="Pending"; item.pop("verified",None); item.pop("approved",None); item.pop("verifiedAt",None); item.pop("verifiedBy",None)
                 if field=="notifications": item.pop("forOwner",None)
                 if field in ("support","supportMessages"):
+                    if not item.get("userId"): item["userId"]=uid
                     item["countryCode"]=_country_code(prior.get("countryCode") if prior else country)
                     if prior:
                         for key in ("status","reply","updatedAt","resolvedAt"):
@@ -756,6 +790,12 @@ def _seller_write_scope(cur, data, actor, country="UG"):
                         item["status"]="Open"; item.pop("reply",None)
                 allowed.append(item)
             clean[field]=allowed
+    if "supportMessages" in clean:
+        clean["supportMessages"]=_merge_list(cur.get("supportMessages") or [],clean["supportMessages"],set())
+        clean.pop("support",None)
+    if "boostRequests" in clean:
+        clean["boostRequests"]=_merge_list(cur.get("boostRequests") or [],clean["boostRequests"],set())
+        clean.pop("boosts",None)
     return clean
 
 def _listing_fee(price, settings):
@@ -941,7 +981,17 @@ class H(SimpleHTTPRequestHandler):
                 if body.get("type") == "notifications":
                     ids = {str(x) for x in (body.get("ids") or [])}
                     if body.get("mode") == "delete":
-                        d["notifications"] = [x for x in (d.get("notifications") or []) if not (str(x.get("id")) in ids and (str(x.get("userId") or "") == uid or (actor.get("role")=="owner" and x.get("forOwner"))))]
+                        delete_map=d.setdefault("notificationDeletes",{}); user_deleted=set(str(x) for x in (delete_map.get(uid) or []))
+                        keep=[]
+                        for item in (d.get("notifications") or []):
+                            owns=(str(item.get("userId") or "")==uid or (actor.get("role")=="owner" and item.get("forOwner")))
+                            if str(item.get("id") or "") in ids and owns: continue
+                            if str(item.get("id") or "") in ids and str(item.get("kind") or "").lower()=="broadcast" and actor.get("role")!="owner":
+                                user_deleted.add(str(item.get("id") or "")); continue
+                            keep.append(item)
+                        d["notifications"]=keep; delete_map[uid]=sorted(user_deleted)[-500:]
+                        if actor.get("role")=="owner":
+                            d["submissions"]=[x for x in (d.get("submissions") or []) if str(x.get("id") or "") not in ids]
                     else:
                         read_map=d.setdefault("notificationReads",{}); user_reads=set(str(x) for x in (read_map.get(uid) or []))
                         for x in (d.get("notifications") or []):
@@ -1028,9 +1078,13 @@ class H(SimpleHTTPRequestHandler):
                 body=json.loads(raw or b"{}")
             except Exception: return self._send(400, {"error": "invalid json"})
             _rk = str(body.get("restKey") or body.get("key") or "").strip()
-            if not _rk: return self._send(400, {"ok": False, "error": "Paste the REST API Key first."})
+            _app = str(body.get("appId") or "").strip()
+            if not _rk and not _app: return self._send(400, {"ok": False, "error": "Enter an App ID or REST API Key."})
             with LOCK:
-                _d = load(); code=_country_from_request(self); _d.setdefault("countrySettings", {}).setdefault(code, {})["onesignalRestKey"] = _rk; save(_d)
+                _d = load(); code=_country_from_request(self); _st=_d.setdefault("countrySettings", {}).setdefault(code, {})
+                if _rk: _st["onesignalRestKey"] = _rk
+                if _app: _st["onesignalAppId"] = _app
+                save(_d)
             return self._send(200, {"ok": True, "saved": True})
         if u == "/api/onesignal/send":
             if not _auth_user(self, owner=True): return
@@ -1202,7 +1256,7 @@ class H(SimpleHTTPRequestHandler):
                 d["broadcasts"] = (d.get("broadcasts") or []) + [{"id": "bc-" + str(now), "text": msg, "at": _now_iso(), "countryCode":market}]
                 d["broadcasts"] = d["broadcasts"][-20:]
                 notifs = d.setdefault("notifications", [])
-                notifs.insert(0, {"id": "n-bc-" + str(now), "userId":"owner", "forOwner":True, "countryCode":market, "title": title, "message": msg, "time": "Just now", "read": False, "kind": "broadcast"})
+                notifs.insert(0, {"id": "n-bc-" + str(now), "userId":"", "countryCode":market, "title": title, "message": msg, "time": "Just now", "read": False, "kind": "broadcast"})
                 try: _dedupe_notifs(d)
                 except Exception: pass
                 save(d)
@@ -1260,7 +1314,16 @@ class H(SimpleHTTPRequestHandler):
                 country_ads = copy.deepcopy(cur.get("countryAds") or {})
                 if isinstance(data.get("ads"), dict): country_ads[country] = data.pop("ads")
                 if country_ads: data["countryAds"] = country_ads
-                for field in ("products","chats","banners","broadcasts","notifications","reviews","submissions","payments","pendingPayments","boosts","support"):
+                country_banners=copy.deepcopy(cur.get("countryBanners") or {})
+                if isinstance(data.get("banners"),list):
+                    scoped=[]
+                    for banner in data.pop("banners"):
+                        if isinstance(banner,dict):
+                            banner=dict(banner); banner["countryCode"]=country; scoped.append(banner)
+                        elif isinstance(banner,str) and banner.strip(): scoped.append(banner.strip())
+                    country_banners[country]=scoped
+                if country_banners: data["countryBanners"]=country_banners
+                for field in ("products","chats","broadcasts","notifications","reviews","submissions","payments","pendingPayments","boosts","boostRequests","support","supportMessages"):
                     if isinstance(data.get(field), list):
                         for item in data[field]:
                             if isinstance(item,dict): item.setdefault("countryCode", country)
@@ -1282,8 +1345,31 @@ class H(SimpleHTTPRequestHandler):
                     nid="n-boost-"+str(request.get("id"))
                     if not any(str(x.get("id"))==nid for x in owner_notifs):
                         owner_notifs.insert(0,{"id":nid,"userId":"owner","forOwner":True,"countryCode":country,"type":"boost","productId":request.get("productId"),"title":"New boost request: "+str(request.get("productTitle") or "Product"),"message":"A seller requested a "+str(request.get("period") or "boost")+" boost. Review it in Owner Panel > Boost.","read":False,"createdAt":_now_iso()})
+                prior_support={str(x.get("id")) for x in (cur.get("supportMessages") or []) if isinstance(x,dict)}
+                for request in (merged.get("supportMessages") or []):
+                    if not isinstance(request,dict) or str(request.get("id")) in prior_support or _country_code(request.get("countryCode") or "UG")!=country: continue
+                    nid="n-support-"+str(request.get("id"))
+                    if not any(str(x.get("id"))==nid for x in owner_notifs):
+                        owner_notifs.insert(0,{"id":nid,"userId":"owner","forOwner":True,"countryCode":country,"type":"support","title":"New support message: "+str(request.get("topic") or "Support"),"message":str(request.get("message") or "")[:180],"read":False,"createdAt":_now_iso()})
             if is_owner and data.get("allowEmpty") and isinstance(data.get("products"), list) and len(data["products"]) == 0:
                 merged["products"] = []
+            if is_owner:
+                before_support={str(x.get("id")):x for x in (cur.get("supportMessages") or []) if isinstance(x,dict)}
+                for item in (merged.get("supportMessages") or []):
+                    if not isinstance(item,dict): continue
+                    old=before_support.get(str(item.get("id")))
+                    if old and item.get("reply") and item.get("reply")!=old.get("reply"):
+                        nid="n-support-reply-"+str(item.get("id"))
+                        if not any(str(n.get("id"))==nid for n in (merged.get("notifications") or [])):
+                            merged.setdefault("notifications",[]).insert(0,{"id":nid,"userId":str(item.get("userId") or ""),"countryCode":_country_code(item.get("countryCode") or country),"type":"support","title":"Support replied","message":str(item.get("reply"))[:240],"read":False,"createdAt":_now_iso()})
+                before_boost={str(x.get("id")):x for x in (cur.get("boostRequests") or []) if isinstance(x,dict)}
+                for item in (merged.get("boostRequests") or []):
+                    if not isinstance(item,dict): continue
+                    old=before_boost.get(str(item.get("id")))
+                    if old and str(item.get("status") or "").lower()=="approved" and str(old.get("status") or "").lower()!="approved":
+                        nid="n-boost-approved-"+str(item.get("id"))
+                        if not any(str(n.get("id"))==nid for n in (merged.get("notifications") or [])):
+                            merged.setdefault("notifications",[]).insert(0,{"id":nid,"userId":str(item.get("sellerId") or ""),"countryCode":_country_code(item.get("countryCode") or country),"type":"product","productId":item.get("productId"),"title":"Your boost was approved","message":str(item.get("productTitle") or "Your listing")+" is now boosted.","read":False,"createdAt":_now_iso()})
             _enrich(merged)
             save(merged)
         return self._send(200,{"ok":True,"products":len(merged.get("products") or [])})

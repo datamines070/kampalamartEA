@@ -60,23 +60,36 @@ A full browser refresh signs the current user out and asks them to sign in again
 To run locally, use Python 3: `python server.py`, then open `http://localhost:10000`. Set `DATA_DIR` to a writable folder for local persistence.
 
 
-## FIX v14.4-fixed - React #301 on inner pages / Owner Panel (all shops)
+## FIX v14.3-fixed - country-switch crash (React #301)
 
-Root cause found by reading every file: the React bundle did NOT use React's
-createElement. It used a hand-rolled factory Mc(type, props, key) that built
-element objects itself and stamped them with _owner from a SECOND React wrapper
-(Tc), while the renderer ran from the first wrapper. First paint (homepage)
-mostly survived; every later page (product, Owner Panel, chats, etc.) had to
-reconcile against that poisoned tree and React threw #301 "rendered more hooks
-than during the previous render" - even though no hook is conditional.
+What was wrong: entering another country shop crashed with `Minified React error #301`
+even though `/api/shop` returned 200. Root causes fixed in this package, layout unchanged:
 
-Fix: Mc now delegates to React's real createElement, keeping its exact
-(type, props, key) contract, so no layout, text, or behaviour changes.
-Plus: a React Error Boundary around the app - on a render crash it offers
-"Restart shop", which unmounts and mounts a FRESH React root (fresh hook
-dispatcher) instead of trapping you in reload-the-same-poisoned-state.
-Diag "Tap to retry" now uses that fresh root, and "Clear saved data" really
-clears localStorage (v14.3) + country-switch race fix (v14.3) are kept.
+1. `Clear saved app data & retry` only cleared caches/service-worker, NOT `localStorage`.
+   The bad `km_country` / session stayed, so the crash replayed on every reload. It now
+   clears those keys, resets country to UG, unregisters the SW, clears caches, and
+   navigates to `/?fresh=1`.
+2. `switchCountry()` awaited `POST /api/auth/logout` before saving the new country.
+   The early auth check can `location.reload()` on 401 first, restarting the app with
+   the OLD country mid-switch. It now saves the NEW country first, logs out best-effort
+   via `sendBeacon` (never awaited), and does a hard `location.replace('/?fresh=...')`.
+3. The service worker could serve the previous country's cached shell. `?fresh=` now
+   bypasses the cache, and the shell/SW/manifest are served `no-store` by `server.py`.
+4. Added missing `icon-192.png` / `icon-512.png` / `icon.png` (your KM logo) - the
+   splash screen referenced them but they were not in the package.
 
-Redeploy: replace all files, Manual Deploy > Deploy latest commit, then open
-once as /?fresh=1. Confirm the diag (if it ever appears) says v14.4-fixed.
+Redeploy: push these files, in Render use Manual Deploy > Deploy latest commit
+(or New Blueprint if this is a fresh service). Then hard-refresh `/?fresh=1` once
+on your phone - do NOT just reload, or the old SW shell may come back.
+
+
+## FIX v14.5-fixed - v14.4 regression: homepage did not draw
+
+v14.4's Error Boundary itself crashed: it built the boundary with
+y.Component.call(this, p), but React.Component is an ES6 class and cannot be
+called without `new`, so the boundary died during construction, React mounted
+nothing, and the diag panel showed "No script error - simply did not draw".
+v14.5 defines the boundary as a real `class extends y.Component` with
+super(p), so it constructs correctly (verified by instantiating it in Node).
+The v14.4 Mc -> React.createElement fix (now also preserving ref) and all
+v14.3 fixes are kept unchanged.

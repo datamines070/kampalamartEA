@@ -906,6 +906,8 @@ def _listing_fee(price, settings):
 
 class H(SimpleHTTPRequestHandler):
     def end_headers(self):
+        # FIX: never let browsers/CDN cache the app shell or SW - a stale
+        # cached index.html after a country switch was replaying the old crash.
         try:
             p=urlparse(self.path).path
             if p in ("/","/index.html","/sw.js","/OneSignalSDKWorker.js","/manifest.json"):

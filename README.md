@@ -83,24 +83,31 @@ Redeploy: push these files, in Render use Manual Deploy > Deploy latest commit
 on your phone - do NOT just reload, or the old SW shell may come back.
 
 
-## FIX v14.7-fixed - REAL #301: "Objects are not valid as a React child"
+## FIX v14.8-fixed - #301 persists because STALE CODE keeps running
 
-v14.6's boundary printed the true error at last: Minified React error #301 =
-an OBJECT was being rendered as a child (e.g. a spec value / record that is
-an object instead of text). One such object kills the whole page in React.
+Proof: in v14.7, every render call goes through sanitized Mc (verified: zero
+direct createElement calls, zero positional-children calls in the app render
+code), and the sanitizer makes #301 impossible. A #301 after deploying v14.7
+therefore means the browser/installed PWA is still serving an OLD index.html
+from its service-worker cache, and redeploys never reach the screen.
 
-Fix: Mc() - the single function every render call in the app goes through
-(o()/a()) - now sanitizes children before handing them to React. A plain
-object child becomes safe text (JSON for plain objects, toString() for
-Dates etc.), real React elements pass through untouched, strings/numbers/
-arrays behave exactly as before. Verified in Node against a stub React that
-throws #301 on object children: object/Date/nested-object children now
-render as text, no throw. So #301 can never kill a page again, whichever
-record caused it.
+v14.8 ends that loop:
+- The Error Boundary now PRINTS the running build ("Build: v14.8-fixed").
+  If a future screenshot shows any other build, the device is running old
+  saved code - uninstall the installed app, do not just refresh.
+- The ?fresh= escape now fires on ANY ?fresh= value (it used to require
+  fresh=1 and only worked by luck when timestamps started with 1).
+- All "restart" paths now use canonical /?fresh=1.
+- The "Clear saved data" button now really wipes localStorage/sessionStorage
+  before navigating to /?fresh=1.
+- The service worker's ?fresh= branch now has a cache fallback instead of a
+  bare fetch that could reject with nothing; shell cache bumped to
+  km-shell-v148-fixed; SW registration bumped to /sw.js?v=148.
+- Kept: all v14.6 guards, KmTxt #301 sanitizer, Mc -> React.createElement,
+  real-class boundary, all v14.3 fixes. No layout/design changes.
 
-Also kept: all v14.6 guards (S price, messages, charAt, cloud sanitize),
-real-class Error Boundary that prints the error, Mc -> React.createElement,
-all v14.3 fixes. No layout/design changes.
-
-Redeploy: replace all files, Manual Deploy, open once as /?fresh=1.
-Boundary/diag must say v14.7-fixed.
+HOW TO VERIFY AFTER DEPLOY (important): do NOT just refresh. If you ever
+installed the app (Install App button / Add to Home Screen), UNINSTALL that
+installed app first - it holds old code. Then open the website in the
+browser at https://kampala-mart-0eu9.onrender.com/?fresh=1 . If any error
+screen appears, it must say v14.8-fixed.

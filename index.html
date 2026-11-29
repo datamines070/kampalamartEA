@@ -5629,7 +5629,7 @@ main{
 <meta name="apple-mobile-web-app-title" content="Kampala Mart" />
 <link rel="apple-touch-icon" href="/icon-512.png" />
 <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
-<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><script id="km-v89-swupdate">try{if("serviceWorker" in navigator){navigator.serviceWorker.getRegistration().then(function(r){if(r) r.update();});}}catch(e){}</script><script id="km-server-auth-bootstrap">(function(){try{if(!localStorage.getItem("km_auth_token")){localStorage.removeItem("km_session");localStorage.removeItem("km_session_user");localStorage.removeItem("km_onesignal_rest_key");localStorage.removeItem("km_onesignal_rest_key");}}catch(e){}try{localStorage.removeItem("km_onesignal_rest_key");}catch(e){}try{var raw=window.fetch.bind(window);window.fetch=function(input,init){var url=typeof input==="string"?input:(input&&input.url)||"";if(url.indexOf("/api/")===0){var token="",code="UG";try{token=localStorage.getItem("km_auth_token")||"";code=localStorage.getItem("km_country")||"UG";}catch(e){}var headers=new Headers((init&&init.headers)||(input&&input.headers)||{});headers.set("X-KM-Country",code);if(token)headers.set("Authorization","Bearer "+token);init=Object.assign({},init||{},{headers:headers});}return raw(input,init);};try{var savedToken=localStorage.getItem("km_auth_token")||"";if(savedToken)raw("/api/auth/me",{headers:{"Authorization":"Bearer "+savedToken}}).then(function(r){if(r.status===401||r.status===403){localStorage.removeItem("km_auth_token");localStorage.removeItem("km_session_user");localStorage.removeItem("km_session");location.reload();}}).catch(function(){});}catch(e){}try{var savedToken=localStorage.getItem("km_auth_token")||"";if(savedToken)raw("/api/auth/me",{headers:{"Authorization":"Bearer "+savedToken}}).then(function(r){if(r.status===401||r.status===403){localStorage.removeItem("km_auth_token");localStorage.removeItem("km_session_user");localStorage.removeItem("km_session");location.reload();}}).catch(function(){});}catch(e){}}catch(e){}})();</script></head>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><script id="km-v89-swupdate">try{if("serviceWorker" in navigator){navigator.serviceWorker.getRegistration().then(function(r){if(r) r.update();});}}catch(e){}</script><script id="km-server-auth-bootstrap">(function(){try{if(!localStorage.getItem("km_auth_token")){localStorage.removeItem("km_session");localStorage.removeItem("km_session_user");localStorage.removeItem("km_onesignal_rest_key");localStorage.removeItem("km_onesignal_rest_key");}}catch(e){}try{localStorage.removeItem("km_onesignal_rest_key");}catch(e){}try{var raw=window.fetch.bind(window);window.fetch=function(input,init){var url=typeof input==="string"?input:(input&&input.url)||"";if(url.indexOf("/api/")===0){var token="",code="UG";try{token=localStorage.getItem("km_auth_token")||"";code=localStorage.getItem("km_country")||"UG";}catch(e){}var headers=new Headers((init&&init.headers)||(input&&input.headers)||{});headers.set("X-KM-Country",code);if(token)headers.set("Authorization","Bearer "+token);init=Object.assign({},init||{},{headers:headers});}return raw(input,init);};try{var savedToken=localStorage.getItem("km_auth_token")||"";if(savedToken)raw("/api/auth/me",{headers:{"Authorization":"Bearer "+savedToken}}).then(function(r){if(r.status===401||r.status===403){localStorage.removeItem("km_auth_token");localStorage.removeItem("km_session_user");localStorage.removeItem("km_session");try{if(sessionStorage.getItem("km_switching")==="1"){sessionStorage.removeItem("km_switching");}else{location.reload();}}catch(e){location.reload();}}}).catch(function(){});}catch(e){}try{var savedToken=localStorage.getItem("km_auth_token")||"";if(savedToken)raw("/api/auth/me",{headers:{"Authorization":"Bearer "+savedToken}}).then(function(r){if(r.status===401||r.status===403){localStorage.removeItem("km_auth_token");localStorage.removeItem("km_session_user");localStorage.removeItem("km_session");try{if(sessionStorage.getItem("km_switching")==="1"){sessionStorage.removeItem("km_switching");}else{location.reload();}}catch(e){location.reload();}}}).catch(function(){});}catch(e){}}catch(e){}})();</script></head>
 <body><script>window.__KM_VERSION="V86-GoogleSheets-Hardcoded-Final";console.log("Kampala Mart V86");</script><script>
 (function(){
   try{
@@ -7268,7 +7268,7 @@ body.km-not-home #km-search-icon{display:inline-flex !important; align-items:cen
 
 <script id="km-v9-boot">
 (function(){
-  window.__KM_BUILD='v14.1';
+  window.__KM_BUILD='v14.3-fixed';
   window.__kmErr='';
   window.__kmApi={state:'waiting'};
   window.addEventListener('error', function(e){ try{ if(!window.__kmErr) window.__kmErr=(e.message||'Script error')+' @ '+(e.filename||'').split('/').pop()+':'+(e.lineno||''); }catch(_){} }, true);
@@ -7295,19 +7295,27 @@ body.km-not-home #km-search-icon{display:inline-flex !important; align-items:cen
     var apiLine = api.state==='answered' ? ('Server answered (status '+api.status+') but the shop did not draw. Screenshot this screen.') : api.state==='failed' ? ('Server did not answer: '+api.err) : 'Waiting for the server - it may still be waking up.';
     var d=document.createElement('div'); d.id='km-v9-diag';
     d.style.cssText='position:fixed;inset:0;z-index:100000;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;font-family:sans-serif;text-align:center';
-    d.innerHTML='<div style="font-size:22px;font-weight:800">Shop did not open</div><div style="color:#555;font-size:14px;max-width:340px;line-height:1.5">Build: <b>v14.2</b><br>Problem: <b id="km-v9-err"></b><br>Shop data: <b id="km-v9-api"></b></div><button id="km-v9-retry" style="background:#111;color:#fff;border:0;border-radius:12px;padding:14px 26px;font-weight:800;font-size:16px;cursor:pointer">Tap to retry</button><button id="km-v9-clear" style="background:#fff;color:#111;border:2px solid #111;border-radius:12px;padding:12px 22px;font-weight:800;font-size:15px;cursor:pointer">Clear saved app data &amp; retry</button><button id="km-v9-close" style="background:none;border:0;color:#888;font-size:14px;cursor:pointer;text-decoration:underline">Close this message</button><div style="color:#999;font-size:12px">If it keeps showing an old version, open the site address with ?fresh=1 at the end (example: kampalamart.com/?fresh=1). If it keeps happening, screenshot this screen and send it.</div>';
+    d.innerHTML='<div style="font-size:22px;font-weight:800">Shop did not open</div><div style="color:#555;font-size:14px;max-width:340px;line-height:1.5">Build: <b>v14.3-fixed</b><br>Problem: <b id="km-v9-err"></b><br>Shop data: <b id="km-v9-api"></b></div><button id="km-v9-retry" style="background:#111;color:#fff;border:0;border-radius:12px;padding:14px 26px;font-weight:800;font-size:16px;cursor:pointer">Tap to retry</button><button id="km-v9-clear" style="background:#fff;color:#111;border:2px solid #111;border-radius:12px;padding:12px 22px;font-weight:800;font-size:15px;cursor:pointer">Clear saved app data &amp; retry</button><button id="km-v9-close" style="background:none;border:0;color:#888;font-size:14px;cursor:pointer;text-decoration:underline">Close this message</button><div style="color:#999;font-size:12px">If it keeps showing an old version, open the site address with ?fresh=1 at the end (example: kampalamart.com/?fresh=1). If it keeps happening, screenshot this screen and send it.</div>';
     document.body.appendChild(d);
     d.querySelector('#km-v9-err').textContent=window.__kmErr || 'No script error - the shop simply did not draw.';
     d.querySelector('#km-v9-api').textContent=apiLine;
     d.querySelector('#km-v9-retry').onclick=function(){ location.reload(); };
     d.querySelector('#km-v9-close').onclick=function(){ d.remove(); };
     d.querySelector('#km-v9-clear').onclick=function(){
+      try{ sessionStorage.setItem('km_switching','1'); }catch(_){}
+      try{
+        // FIX: previously this only cleared caches/SW and left the bad
+        // km_country / km_session / km_auth_token in localStorage, so the
+        // same React #301 crash replayed after every reload.
+        ['km_country','km_country_selected','km_auth_token','km_session','km_session_user','km_user','km_current_user','km_logged_in_user','km_account','km_auth','km_msgs_seen','km_onesignal_rest_key'].forEach(function(k){ try{ localStorage.removeItem(k); }catch(_){} });
+        try{ localStorage.setItem('km_country','UG'); localStorage.setItem('km_country_selected','1'); }catch(_){}
+      }catch(_){}
       try{
         var jobs=[];
         if('caches' in window){ jobs.push(caches.keys().then(function(ks){ return Promise.all(ks.map(function(k){ return caches.delete(k); })); })); }
         if('serviceWorker' in navigator){ jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){ return Promise.all(rs.map(function(r){ return r.unregister(); })); })); }
-        Promise.all(jobs).then(function(){ location.reload(); }).catch(function(){ location.reload(); });
-      }catch(_){ location.reload(); }
+        Promise.all(jobs).then(function(){ location.replace('/?fresh=1'); }).catch(function(){ location.replace('/?fresh=1'); });
+      }catch(_){ location.replace('/?fresh=1'); }
     };
   }
   function check(){
@@ -8895,9 +8903,19 @@ setInterval(function(){
     if(!markets[k])return;
     try{localStorage.setItem("km_country_selected","1")}catch(e){}
     if(k===code()){closePicker();return;}
-    var token="";try{token=localStorage.getItem("km_auth_token")||""}catch(e){}
-    var finish=function(){try{localStorage.setItem("km_country",k);localStorage.setItem("km_country_selected","1")}catch(e){}clearLogin();location.reload()};
-    if(token){var h={Authorization:"Bearer "+token};fetch("/api/auth/logout",{method:"POST",headers:h}).catch(function(){}).finally(finish)}else finish();
+    // FIX: save NEW country BEFORE any network call, so no 401/auto-reload
+    // can restart the app with the OLD country and crash React (#301).
+    try{sessionStorage.setItem("km_switching","1");}catch(e){}
+    try{localStorage.setItem("km_country",k);localStorage.setItem("km_country_selected","1");}catch(e){}
+    clearLogin();
+    try{
+      var token="";try{token=localStorage.getItem("km_auth_token")||""}catch(e){}
+      // Best-effort logout only - never await it, never let it reload the page.
+      if(token && navigator.sendBeacon){ try{ navigator.sendBeacon("/api/auth/logout", new Blob([JSON.stringify({})],{type:"application/json"})); }catch(e){} }
+    }catch(e){}
+    // Hard navigation (not reload) + cache-busting, so the SW cannot serve
+    // the previous country's cached shell.
+    setTimeout(function(){ location.replace("/?fresh="+Date.now()); }, 50);
   }
   function closePicker(){var old=document.getElementById("km-country-picker");if(old)old.remove()}
   function openPicker(first){

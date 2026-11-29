@@ -58,3 +58,26 @@ Open the live HTTPS site in Chrome and choose **Install app** on desktop, or **A
 A full browser refresh signs the current user out and asks them to sign in again. Products and shop data remain on the server; refreshing does not delete them. The package is prepared for deployment but is not itself deployed. After deployment, the owner still needs to set the Render secrets, review country-specific bank details and fee tiers, configure real provider and OneSignal credentials, and test those services on the live HTTPS site. On Free Render, plan for a roughly one-minute cold start after 15 minutes of inactivity, and upgrade the expiring database before day 30 to keep its data. Free-tier use is for testing/preview, not a dependable public launch. Review privacy, seller, refund, and marketplace rules with the marketplace's adult owner before launch.
 
 To run locally, use Python 3: `python server.py`, then open `http://localhost:10000`. Set `DATA_DIR` to a writable folder for local persistence.
+
+
+## FIX v14.3-fixed - country-switch crash (React #301)
+
+What was wrong: entering another country shop crashed with `Minified React error #301`
+even though `/api/shop` returned 200. Root causes fixed in this package, layout unchanged:
+
+1. `Clear saved app data & retry` only cleared caches/service-worker, NOT `localStorage`.
+   The bad `km_country` / session stayed, so the crash replayed on every reload. It now
+   clears those keys, resets country to UG, unregisters the SW, clears caches, and
+   navigates to `/?fresh=1`.
+2. `switchCountry()` awaited `POST /api/auth/logout` before saving the new country.
+   The early auth check can `location.reload()` on 401 first, restarting the app with
+   the OLD country mid-switch. It now saves the NEW country first, logs out best-effort
+   via `sendBeacon` (never awaited), and does a hard `location.replace('/?fresh=...')`.
+3. The service worker could serve the previous country's cached shell. `?fresh=` now
+   bypasses the cache, and the shell/SW/manifest are served `no-store` by `server.py`.
+4. Added missing `icon-192.png` / `icon-512.png` / `icon.png` (your KM logo) - the
+   splash screen referenced them but they were not in the package.
+
+Redeploy: push these files, in Render use Manual Deploy > Deploy latest commit
+(or New Blueprint if this is a fresh service). Then hard-refresh `/?fresh=1` once
+on your phone - do NOT just reload, or the old SW shell may come back.

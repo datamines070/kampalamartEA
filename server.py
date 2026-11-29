@@ -905,6 +905,17 @@ def _listing_fee(price, settings):
     return next((fee for mx,fee in valid if mx is None or amount<=mx),valid[-1][1] if valid else 0)
 
 class H(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # FIX: never let browsers/CDN cache the app shell or SW - a stale
+        # cached index.html after a country switch was replaying the old crash.
+        try:
+            p=urlparse(self.path).path
+            if p in ("/","/index.html","/sw.js","/OneSignalSDKWorker.js","/manifest.json"):
+                self.send_header("Cache-Control","no-store, no-cache, must-revalidate")
+                self.send_header("Pragma","no-cache")
+        except Exception: pass
+        return super().end_headers()
+    def _no_store_shell(self): pass
     def log_message(self,*a): pass
     def _send(self,code,obj):
         b=json.dumps(obj,ensure_ascii=False).encode(); self.send_response(code); self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(b))); self.send_header("Cache-Control","no-store"); self.send_header("X-Content-Type-Options","nosniff"); self.send_header("Referrer-Policy","strict-origin-when-cross-origin"); self.end_headers(); self.wfile.write(b)

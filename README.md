@@ -83,13 +83,30 @@ Redeploy: push these files, in Render use Manual Deploy > Deploy latest commit
 on your phone - do NOT just reload, or the old SW shell may come back.
 
 
-## FIX v14.5-fixed - v14.4 regression: homepage did not draw
+## FIX v14.6-fixed - inner pages crash, homepage fine (Owner Panel / Chats / Product)
 
-v14.4's Error Boundary itself crashed: it built the boundary with
-y.Component.call(this, p), but React.Component is an ES6 class and cannot be
-called without `new`, so the boundary died during construction, React mounted
-nothing, and the diag panel showed "No script error - simply did not draw".
-v14.5 defines the boundary as a real `class extends y.Component` with
-super(p), so it constructs correctly (verified by instantiating it in Node).
-The v14.4 Mc -> React.createElement fix (now also preserving ref) and all
-v14.3 fixes are kept unchanged.
+Root cause (found by reading the render tree, not guessing): inner pages render
+records that can lack a field, and several render helpers dereference them
+without a guard, so ONE bad record kills the WHOLE page (React Error Boundary
+then shows "Shop hit a display problem"):
+
+- S(price) did `n.toLocaleString()` -> threw when a product/chat/boost record
+  had no price. Now `S` coerces with `Number(n)||0`. All S() call sites fixed
+  at once (product page, chats, boosts, my products, owner lists).
+- Saved-product card did `e.price.toLocaleString()` directly -> now uses S().
+- Chats list did `e.messages.length` and chat panel did `j.messages.map()` ->
+  threw on a chat with no messages array. Now `(messages||[])`.
+- Seller avatar did `C.sellerName.charAt(0)` / `e.sellerName.charAt(0)` and
+  header did `x.name.charAt(0)` -> threw when a name was missing. Now
+  `(name||"?").charAt(0)`.
+- Belt & braces: cloud load now coerces every server product's price to a
+  number and gives every chat a messages array + numeric productPrice, so
+  old/partial records from earlier versions can never crash a page again.
+- Boundary now PRINTS the actual error message, so a future crash is
+  diagnosable instead of a blank "display problem".
+- Kept: Mc -> React.createElement (v14.4), real-class Error Boundary (v14.5),
+  all v14.3 fixes (clear-saved-data really clears, country-switch race,
+  ?fresh= bypasses SW cache, shell no-store).
+
+Redeploy: replace all files, Manual Deploy, open once as /?fresh=1.
+Diag/boundary must say v14.6-fixed.
